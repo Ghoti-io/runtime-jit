@@ -4,7 +4,7 @@
  * The generator of the differential: a seeded random function over every
  * operation, immediates at the edges, shifts by 0, 1, 63 and by registers
  * holding 63 and 64, every comparison, every memory width, calls with 0 to 6
- * arguments, GC-point calls, polls and guards. Shared by the differential,
+ * arguments, GC-point calls, polls and guards, and branch tables. Shared by the differential,
  * which runs what it builds, and by the code-pinning test, which only emits it.
  *
  * Copyright 2026 by Corey Pennycuff
@@ -244,6 +244,27 @@ struct Gen {
       b.bin(GRJIT_OP_ADD, i, V(i), I(1));
       b.br(head);
       return after;
+    }
+    if (kind == 3) { // a branch table of 1..3 targets, the index in 0..3 so the default is reached too
+      size_t n = 1 + static_cast<size_t>(pick(3));
+      GRJIT_BlockId targets[3];
+      for (size_t k = 0; k < n; k++) {
+        targets[k] = b.block();
+      }
+      GRJIT_BlockId fallback = b.block(), join = b.block();
+      b.at(cur);
+      GRJIT_VReg source = dreg();
+      b.bin(GRJIT_OP_AND, t, V(source), I(3));
+      EXPECT_EQ(grjit_builder_br_table(b.b, V(t), targets, n, fallback), GRJIT_OK);
+      for (size_t k = 0; k < n; k++) {
+        GRJIT_BlockId end = segment(targets[k], depth + 1);
+        b.at(end);
+        b.br(join);
+      }
+      GRJIT_BlockId f_end = segment(fallback, depth + 1);
+      b.at(f_end);
+      b.br(join);
+      return join;
     }
     return cur;
   }

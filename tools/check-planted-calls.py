@@ -451,7 +451,7 @@ M = [
     ("IR BR_TABLE sends every in-range entry to the default", "jit", "src/x86_64/emit.c",
      "        grjit_asm_jcc(a, GRJIT_COND_E, e->blocks[op->targets[i]]);",
      "        grjit_asm_jcc(a, GRJIT_COND_E, e->blocks[op->default_target]);",
-     ['testCompile']),
+     ['testCompile', 'testDifferential']),
     ("IR multi-result RET reverses the result-buffer ordering", "jit", "src/x86_64/emit.c",
      "            grjit_asm_store64(a, GRJIT_RDX, (int32_t)(8 * (i - 1)), GRJIT_RAX);",
      "            grjit_asm_store64(a, GRJIT_RDX, (int32_t)(8 * i), GRJIT_RAX);",

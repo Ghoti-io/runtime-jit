@@ -38,6 +38,10 @@
  * own target check, is found as that instruction sequence and replaced by a marker, which
  * is counted.
  *
+ * The generated functions' pins (x86-64, arm64, Win64) were re-recorded when the generator
+ * gained branch tables (a segment kind that had been empty): the functions they hash changed,
+ * not the emitter, which the differential now also runs against branch tables.
+ *
  * Copyright 2026 by Corey Pennycuff
  */
 
@@ -291,8 +295,8 @@ TEST(Pin, TheX86_64CodeOfTheGeneratedFunctionsIsByteForByteWhatWasRecorded) {
   Pin pin = pin_of(GRJIT_ARCH_X86_64);
   std::printf("pin x86-64: %llu bytes, hash %016llx\n",
       static_cast<unsigned long long>(pin.bytes), static_cast<unsigned long long>(pin.hash));
-  EXPECT_EQ(pin.hash, 0x4fe00965a19027d6ull) << pin.bytes << " bytes";
-  EXPECT_EQ(pin.bytes, 2132096u);
+  EXPECT_EQ(pin.hash, 0x8d27e44b9e9f6a2full) << pin.bytes << " bytes";
+  EXPECT_EQ(pin.bytes, 2836106u);
 }
 
 TEST(Pin, TheX86_64CodeOfCallableFunctionsWithCallsAndNoTailCallIsByteForByteWhatWasRecorded) {
@@ -331,7 +335,7 @@ TEST(Pin, TheArm64CodeOfTheGeneratedFunctionsIsByteForByteWhatWasRecorded) {
   Pin pin = pin_of(GRJIT_ARCH_ARM64);
   std::printf("pin arm64: %llu bytes, hash %016llx\n",
       static_cast<unsigned long long>(pin.bytes), static_cast<unsigned long long>(pin.hash));
-  EXPECT_EQ(pin.hash, 0xe33282cbbe4f9ba6ull) << pin.bytes << " bytes";
+  EXPECT_EQ(pin.hash, 0x30a1752ab06e635dull) << pin.bytes << " bytes";
   EXPECT_EQ(pin.bytes % 4, 0u);
 }
 
@@ -421,8 +425,8 @@ TEST(Pin, TheWin64CodeOfTheGeneratedFunctionsIsByteForByteWhatWasRecorded) {
   Pin pin = pin_of(GRJIT_ARCH_X86_64_WIN64);
   std::printf("pin win64: %llu bytes, hash %016llx\n",
       static_cast<unsigned long long>(pin.bytes), static_cast<unsigned long long>(pin.hash));
-  EXPECT_EQ(pin.hash, 0x4418c4520ecaa7e1ull) << pin.bytes << " bytes";
-  EXPECT_EQ(pin.bytes, 2157550u);
+  EXPECT_EQ(pin.hash, 0x9007c1266c55512full) << pin.bytes << " bytes";
+  EXPECT_EQ(pin.bytes, 2869611u);
 }
 
 TEST(Pin, TheWin64CodeOfCallableFunctionsWithCallsIsByteForByteWhatWasRecorded) {
