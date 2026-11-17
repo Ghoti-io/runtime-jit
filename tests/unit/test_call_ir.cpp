@@ -244,6 +244,91 @@ TEST(CallIr, CatchingCallsRecordExplicitEnvironmentAndLandingBlock) {
   }
 }
 
+TEST(CallIr, TheVerifierNamesEachWayACallsResultsAndCatchEdgeCanBeWrong) {
+  // The refusals are asserted by their text, not only by their code, so that a
+  // check that moved or went missing cannot be hidden behind a different one.
+  const auto refused_with = [](auto build, const char * text) {
+    B b("refusal", 2);
+    GRJIT_CallHooks h = all_hooks();
+    build(b, h);
+    Fn f(b.finish());
+    GRJIT_Result res;
+    const std::string why = verify_reason(f, &res);
+    EXPECT_EQ(res, GRJIT_ERR_INVALID) << text;
+    EXPECT_NE(why.find(text), std::string::npos) << "wanted \"" << text << "\", got \"" << why << "\"";
+  };
+  const auto call = [](B & b, GRJIT_VReg * results, size_t n, GRJIT_BlockId landing) {
+    b.at(b.block());
+    const GRJIT_Result r = landing == GRJIT_NO_BLOCK
+        ? grjit_builder_call_slot_results(b.b, results, n, reinterpret_cast<uintptr_t>(&g_entry_word), 99, nullptr, 0,
+              kId, nullptr, 0, kExit, nullptr, 0)
+        : grjit_builder_call_slot_catch_results(b.b, results, n, reinterpret_cast<uintptr_t>(&g_entry_word), 99,
+              nullptr, 0, kId, nullptr, 0, kExit, nullptr, 0, landing);
+    EXPECT_EQ(r, GRJIT_OK);
+  };
+  refused_with([&](B & b, GRJIT_CallHooks & h) {
+    b.callable(h, 0);
+    GRJIT_VReg two[2] = {b.reg(), 0};
+    two[1] = two[0];
+    call(b, two, 2, GRJIT_NO_BLOCK);
+    b.ret();
+  }, "duplicate call result register");
+  refused_with([&](B & b, GRJIT_CallHooks & h) {
+    b.callable(h, 0);
+    GRJIT_VReg bad[1] = {1000};
+    call(b, bad, 1, GRJIT_NO_BLOCK);
+    b.ret();
+  }, "does not exist");
+  {
+    // A landing block that does not exist is refused by the builder itself.
+    B b("catch-to-nowhere", 2);
+    GRJIT_CallHooks h = all_hooks();
+    b.callable(h, 0);
+    b.at(b.block());
+    EXPECT_NE(grjit_builder_call_slot_catch_results(b.b, nullptr, 0, reinterpret_cast<uintptr_t>(&g_entry_word), 99,
+                  nullptr, 0, kId, nullptr, 0, kExit, nullptr, 0, 77),
+        GRJIT_OK);
+  }
+  refused_with([&](B & b, GRJIT_CallHooks & h) {
+    h.catch_exception = nullptr;
+    b.callable(h, 0);
+    const auto landing = b.block();
+    call(b, nullptr, 0, landing);
+    b.ret();
+    b.at(landing);
+    b.ret();
+  }, "needs the exception matching hook");
+}
+
+TEST(CallIr, AFunctionWithAModuleQualifiedTokenAndFrameStatesNeedsAnExplicitGuestFunction) {
+  for (bool explicit_function : {false, true}) {
+    SCOPED_TRACE(explicit_function ? "guest function set" : "guest function not set");
+    B b("qualified", 2);
+    GRJIT_CallHooks h = all_hooks();
+    b.callable(h);
+    ASSERT_EQ(grjit_builder_set_token(b.b, UINT64_C(0x5000) << 32 | 7), GRJIT_OK);
+    if (explicit_function) {
+      ASSERT_EQ(grjit_builder_set_guest_function(b.b, 7), GRJIT_OK);
+    }
+    GRJIT_VReg x = b.param(GRJIT_TYPE_I64);
+    GRJIT_VReg r = b.reg(GRJIT_TYPE_REF);
+    b.at(b.block());
+    b.call_slot(r, &g_entry_word, 99, {V(x), I(5)}, kId,
+        {grjit_frame_slot_vreg(x), grjit_frame_slot_dead()}, kExit,
+        {grjit_frame_slot_vreg(x), grjit_frame_slot_constant(5)});
+    b.ret(V(r));
+    Fn f(b.finish());
+    GRJIT_Result res;
+    const std::string why = verify_reason(f, &res);
+    if (explicit_function) {
+      EXPECT_EQ(res, GRJIT_OK) << why;
+    } else {
+      EXPECT_EQ(res, GRJIT_ERR_INVALID);
+      EXPECT_NE(why.find("module-qualified token requires an explicit guest function"), std::string::npos) << why;
+    }
+  }
+}
+
 TEST(CallIr, CatchLandingCannotReadARegisterUnassignedBeforeTheCall) {
   B b("catch-unassigned-register");
   GRJIT_CallHooks h = all_hooks();
