@@ -39,7 +39,7 @@
  * is counted.
  *
  * The generated functions' pins (x86-64, arm64, Win64) were re-recorded when the generator
- * gained branch tables (a segment kind that had been empty) and indexed memory accesses: the functions they hash changed,
+ * gained branch tables (a segment kind that had been empty) indexed memory accesses and traps: the functions they hash changed,
  * not the emitter, which the differential now also runs against branch tables.
  *
  * Copyright 2026 by Corey Pennycuff
@@ -295,8 +295,8 @@ TEST(Pin, TheX86_64CodeOfTheGeneratedFunctionsIsByteForByteWhatWasRecorded) {
   Pin pin = pin_of(GRJIT_ARCH_X86_64);
   std::printf("pin x86-64: %llu bytes, hash %016llx\n",
       static_cast<unsigned long long>(pin.bytes), static_cast<unsigned long long>(pin.hash));
-  EXPECT_EQ(pin.hash, 0x58196768dbcaffa9ull) << pin.bytes << " bytes";
-  EXPECT_EQ(pin.bytes, 3047318u);
+  EXPECT_EQ(pin.hash, 0x223198ad0dd7d3ccull) << pin.bytes << " bytes";
+  EXPECT_EQ(pin.bytes, 3040236u);
 }
 
 TEST(Pin, TheX86_64CodeOfCallableFunctionsWithCallsAndNoTailCallIsByteForByteWhatWasRecorded) {
@@ -335,7 +335,7 @@ TEST(Pin, TheArm64CodeOfTheGeneratedFunctionsIsByteForByteWhatWasRecorded) {
   Pin pin = pin_of(GRJIT_ARCH_ARM64);
   std::printf("pin arm64: %llu bytes, hash %016llx\n",
       static_cast<unsigned long long>(pin.bytes), static_cast<unsigned long long>(pin.hash));
-  EXPECT_EQ(pin.hash, 0xa70be800d8c32c97ull) << pin.bytes << " bytes";
+  EXPECT_EQ(pin.hash, 0xcbe7b2906142c873ull) << pin.bytes << " bytes";
   EXPECT_EQ(pin.bytes % 4, 0u);
 }
 
@@ -425,8 +425,8 @@ TEST(Pin, TheWin64CodeOfTheGeneratedFunctionsIsByteForByteWhatWasRecorded) {
   Pin pin = pin_of(GRJIT_ARCH_X86_64_WIN64);
   std::printf("pin win64: %llu bytes, hash %016llx\n",
       static_cast<unsigned long long>(pin.bytes), static_cast<unsigned long long>(pin.hash));
-  EXPECT_EQ(pin.hash, 0x9f438589e815310eull) << pin.bytes << " bytes";
-  EXPECT_EQ(pin.bytes, 3079943u);
+  EXPECT_EQ(pin.hash, 0xf60c827a362604b0ull) << pin.bytes << " bytes";
+  EXPECT_EQ(pin.bytes, 3073447u);
 }
 
 TEST(Pin, TheWin64CodeOfCallableFunctionsWithCallsIsByteForByteWhatWasRecorded) {

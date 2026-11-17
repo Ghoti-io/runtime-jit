@@ -4,7 +4,7 @@
  * The generator of the differential: a seeded random function over every
  * operation, immediates at the edges, shifts by 0, 1, 63 and by registers
  * holding 63 and 64, every comparison, every memory width, calls with 0 to 6
- * arguments, GC-point calls, polls and guards, branch tables and indexed memory accesses. Shared by the differential,
+ * arguments, GC-point calls, polls and guards, branch tables, indexed memory accesses and traps. Shared by the differential,
  * which runs what it builds, and by the code-pinning test, which only emits it.
  *
  * Copyright 2026 by Corey Pennycuff
@@ -243,7 +243,12 @@ struct Gen {
       b.br(join);
       GRJIT_BlockId e_end = segment(else_b, depth + 1);
       b.at(e_end);
-      b.br(join);
+      if (pick(8) == 0) { // one else arm in eight ends in a trap, of any kind, instead of joining
+        GRJIT_TrapKind kind_of_trap = static_cast<GRJIT_TrapKind>(1 + pick(GRJIT_TRAP_KIND_COUNT - 1));
+        EXPECT_EQ(grjit_builder_trap(b.b, kind_of_trap), GRJIT_OK);
+      } else {
+        b.br(join);
+      }
       return join;
     }
     if (kind == 2) { // a counted loop of 1..4 iterations

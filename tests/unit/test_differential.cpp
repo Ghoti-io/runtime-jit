@@ -184,7 +184,7 @@ struct SimTarget {
 
 template <class Target>
 void run_differential(JitWorld & w) {
-  size_t exits[3] = {0, 0, 0};
+  size_t exits[16] = {};
   size_t with_calls = 0, guards_failed = 0;
   for (uint64_t seed = 1; seed <= kFunctions; seed++) {
     Gen gen(seed, kHelpers, poll_helper);
@@ -231,6 +231,8 @@ void run_differential(JitWorld & w) {
       size_t slots = grjit_function_interp_slot_count(f);
       if (eval.exit == GRJIT_EXIT_RETURNED) {
         ASSERT_EQ(compiled.out[0], eval.out[0]) << describe(f, seed, "the results differ");
+      } else if (eval.exit == GRJIT_EXIT_TRAP) {
+        ASSERT_EQ(compiled.out[0], eval.out[0]) << describe(f, seed, "the trap kinds differ");
       } else {
         ASSERT_EQ(eval.exit, static_cast<uint32_t>(GRJIT_EXIT_DEOPT));
         guards_failed++;
@@ -255,6 +257,7 @@ void run_differential(JitWorld & w) {
   // The generator must actually reach what it is meant to cover.
   EXPECT_GT(exits[GRJIT_EXIT_RETURNED], 1000u);
   EXPECT_GT(exits[GRJIT_EXIT_DEOPT], 100u);
+  EXPECT_GT(exits[GRJIT_EXIT_TRAP], 20u);
   EXPECT_GT(with_calls, 1000u);
   EXPECT_GT(guards_failed, 100u);
 }
