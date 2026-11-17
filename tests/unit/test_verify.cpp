@@ -219,6 +219,37 @@ TEST(Verify, BranchTableRefusesUnknownTargets) {
   EXPECT_NE(why.find("br_table target 0 does not exist"), std::string::npos);
 }
 
+TEST(Verify, ARefRegisterTakesOnlyAZeroExtending64BitLoad) {
+  for (uint32_t width : {8u, 16u, 32u, 64u}) {
+    for (bool sign : {false, true}) {
+      auto r = check([&](B & b) {
+        GRJIT_VReg base = b.param(GRJIT_TYPE_PTR);
+        GRJIT_VReg dst = b.reg(GRJIT_TYPE_REF);
+        b.at(b.block());
+        b.load(dst, base, 0, width, sign);
+        b.ret();
+      });
+      if (width == 64 && !sign) {
+        EXPECT_EQ(r.first, GRJIT_OK) << r.second;
+      } else {
+        EXPECT_EQ(r.first, GRJIT_ERR_INVALID) << width << (sign ? " signed" : "");
+        EXPECT_NE(r.second.find("a ref register takes a zero-extending 64-bit load"), std::string::npos) << r.second;
+      }
+    }
+  }
+}
+
+TEST(Verify, ABaseThatIsARefRegisterIsAccepted) {
+  auto r = check([](B & b) {
+    GRJIT_VReg base = b.param(GRJIT_TYPE_REF);
+    GRJIT_VReg dst = b.reg();
+    b.at(b.block());
+    b.load(dst, base, 0, 64, false);
+    b.ret();
+  });
+  EXPECT_EQ(r.first, GRJIT_OK) << r.second;
+}
+
 TEST(Verify, TrapRefusesUnknownKind) {
   B b("bad-trap");
   b.at(b.block());

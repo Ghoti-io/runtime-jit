@@ -293,7 +293,9 @@ GRJIT_API GRJIT_Result grjit_builder_cmp(GRJIT_Builder * builder,
  * @param sign_extend True for `LOAD_S`. An `F32` destination takes a zero-extending load of exactly 32
  *   bits and an `F64` one of exactly 64. An `I32` destination takes a zero-extending load
  *   of 8, 16 or 32 bits only (a sign-extending or 64-bit load would leave its upper half
- *   non-zero), and the verifier refuses the others.
+ *   non-zero), and the verifier refuses the others. A `REF` destination takes a
+ *   zero-extending 64-bit load only: a narrower or sign-extended word is not a
+ *   reference. The base is a `PTR` or a `REF` register.
  */
 GRJIT_API GRJIT_Result grjit_builder_load(GRJIT_Builder * builder,
     GRJIT_VReg dst, GRJIT_VReg base, int32_t disp, uint32_t width_bits,

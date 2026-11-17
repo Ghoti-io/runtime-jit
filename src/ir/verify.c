@@ -707,6 +707,12 @@ static GRJIT_Result check_op(
             "own width (32 bits for an f32, 64 for an f64)",
             block, index);
       }
+      if (type_of(v, op->dst) == GRJIT_TYPE_REF && (op->kind == GRJIT_OP_LOAD_S || op->width != 64)) {
+        return refuse(v, GRJIT_ERR_INVALID,
+            "block b%u op %zu: a ref register takes a zero-extending 64-bit load (a "
+            "narrower or sign-extended word is not a reference)",
+            block, index);
+      }
       if (is_i32(type_of(v, op->dst)) && (op->kind == GRJIT_OP_LOAD_S || op->width == 64)) {
         return refuse(v, GRJIT_ERR_INVALID,
             "block b%u op %zu: an i32 register takes a zero-extending load of at "

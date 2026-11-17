@@ -2613,7 +2613,9 @@ edge on guest calls. The test evaluator defines the shared semantics. Values
 remain in eight-byte slots; this does not reserve a representation for future
 `v128` values. Indexed addresses are `base + index * scale + displacement`;
 the base is `PTR` or `REF` (a `REF` base reads an object's payload), the index is `I32` or `I64`, and scale is a byte multiplier
-of 1, 2, 4, or 8. Larger memory64 offsets are formed with ordinary IR adds.
+of 1, 2, 4, or 8. A `LOAD` into a `REF` register is a zero-extending 64-bit one only: a narrower or
+sign-extended word in a `VALUE` slot is not a reference, so the verifier refuses it. Larger memory64
+offsets are formed with ordinary IR adds.
 Bounds checks are explicit IR, and guard-page traps are not provided.
 
 The public entry ABI is
