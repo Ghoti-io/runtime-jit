@@ -4,7 +4,7 @@
  * The generator of the differential: a seeded random function over every
  * operation, immediates at the edges, shifts by 0, 1, 63 and by registers
  * holding 63 and 64, every comparison, every memory width, calls with 0 to 6
- * arguments, GC-point calls, polls and guards, and branch tables. Shared by the differential,
+ * arguments, GC-point calls, polls and guards, branch tables and indexed memory accesses. Shared by the differential,
  * which runs what it builds, and by the code-pinning test, which only emits it.
  *
  * Copyright 2026 by Corey Pennycuff
@@ -75,7 +75,7 @@ struct Gen {
         GRJIT_OP_AND, GRJIT_OP_OR, GRJIT_OP_XOR, GRJIT_OP_SHL, GRJIT_OP_SHR,
         GRJIT_OP_SAR};
     static const uint32_t widths[] = {8, 16, 32, 64};
-    switch (pick(20)) {
+    switch (pick(22)) {
       case 0: case 1: case 2: case 3: {
         GRJIT_OpKind k = bins[pick(9)];
         bool shift = k == GRJIT_OP_SHL || k == GRJIT_OP_SHR || k == GRJIT_OP_SAR;
@@ -183,6 +183,23 @@ struct Gen {
         uint64_t offset = pick(100);
         std::vector<GRJIT_FrameSlot> st = state();
         b.poll({2, offset, 0}, st);
+        break;
+      }
+      case 20: case 21: { // an indexed access: the index in 0..7, the scale 1, 2, 4 or 8
+        static const uint8_t scales[] = {1, 2, 4, 8};
+        GRJIT_VReg source = dreg();
+        b.bin(GRJIT_OP_AND, t, V(source), I(7));
+        uint8_t scale = scales[pick(4)];
+        int32_t disp = static_cast<int32_t>(pick(260)) - 100;
+        uint32_t width = widths[pick(4)];
+        if (pick(2)) {
+          GRJIT_VReg dst = dreg();
+          bool sign = pick(2) != 0;
+          EXPECT_EQ(grjit_builder_load_indexed(b.b, dst, q, t, scale, disp, width, sign), GRJIT_OK);
+        } else {
+          GRJIT_Operand v = val();
+          EXPECT_EQ(grjit_builder_store_indexed(b.b, q, t, scale, disp, width, v), GRJIT_OK);
+        }
         break;
       }
       default: {
