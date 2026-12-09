@@ -159,15 +159,23 @@ TEST(NativeTable, ADescriptorTheLibraryCannotDescribeOrWillNotAcceptIsRefusedAnd
   d.params = nullptr;
   EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_ERR_INVALID) << "a count with no types";
   d = base(two);
-  d.flags = 4;
+  d.flags = 8;
   EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_ERR_INVALID) << "a flag that is not defined";
+  d = base(two);
+  d.flags = GRJIT_NATIVE_MAY_LEAVE_BEFORE;
+  EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_ERR_INVALID)
+      << "leaving before is a status, so it needs GRJIT_NATIVE_STATUS";
+  d = base(two);
+  d.flags = GRJIT_NATIVE_MAY_LEAVE_BEFORE | GRJIT_NATIVE_STATUS | GRJIT_NATIVE_REENTERS;
+  EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_OK) << "with it, it is a native like any other";
+  ASSERT_EQ(grjit_native_table_count(t), 2u);
   d = base(two);
   d.flags = GRJIT_NATIVE_STATUS | 0x80;
   EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_ERR_INVALID);
   d = base(two);
   d.result = GRJIT_NATIVE_NO_RESULT; // no result is allowed...
   EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_OK) << "no result is a result of none";
-  ASSERT_EQ(grjit_native_table_count(t), 2u);
+  ASSERT_EQ(grjit_native_table_count(t), 3u);
   d = base(two);
   d.result = static_cast<GRJIT_Type>(GRJIT_TYPE_COUNT + 1);
   EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_ERR_INVALID) << "a result past the last type";
@@ -184,7 +192,7 @@ TEST(NativeTable, ADescriptorTheLibraryCannotDescribeOrWillNotAcceptIsRefusedAnd
   EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_ERR_INVALID);
   EXPECT_EQ(grjit_native_table_add(t, nullptr, nullptr), GRJIT_ERR_INVALID);
   EXPECT_EQ(grjit_native_table_add(nullptr, &good, nullptr), GRJIT_ERR_INVALID);
-  EXPECT_EQ(grjit_native_table_count(t), 2u) << "a refusal adds nothing";
+  EXPECT_EQ(grjit_native_table_count(t), 3u) << "a refusal adds nothing";
 
   // The caps: sixteen arguments, not seventeen; 64 KiB of stack, not one byte more.
   std::vector<GRJIT_Type> sixteen(16, TI);
@@ -198,7 +206,7 @@ TEST(NativeTable, ADescriptorTheLibraryCannotDescribeOrWillNotAcceptIsRefusedAnd
   EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_OK);
   d.stack_bytes = 64 * 1024 + 1;
   EXPECT_EQ(grjit_native_table_add(t, &d, nullptr), GRJIT_ERR_LIMIT);
-  EXPECT_EQ(grjit_native_table_count(t), 4u);
+  EXPECT_EQ(grjit_native_table_count(t), 5u);
 }
 
 TEST(NativeTable, TheCapsAreTheLimitsTheTableWasMadeWithAndTheArgumentCeilingIsSixteen) {

@@ -223,8 +223,10 @@ typedef enum GRJIT_PendingKind {
   GRJIT_PENDING_CALL_EXIT, ///< A call's exit before the call.
   GRJIT_PENDING_NATIVE_EXIT,   ///< A native call's exit before the call (its
                                ///< native-stack check failed): in `op->state`.
-  GRJIT_PENDING_NATIVE_STATUS  ///< The exit a native's non-zero status takes: in
+  GRJIT_PENDING_NATIVE_STATUS, ///< The exit a native's non-zero status takes: in
                                ///< `op->exit_state`, the state after the call.
+  GRJIT_PENDING_NATIVE_BEFORE  ///< The exit a status with GRJIT_NATIVE_BEFORE takes from a
+                               ///< native that may leave before: in `op->state`.
 } GRJIT_PendingKind;
 
 typedef struct GRJIT_Pending {

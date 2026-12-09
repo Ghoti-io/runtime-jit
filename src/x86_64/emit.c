@@ -863,7 +863,9 @@ static void emit_tail_call(GRJIT_Emit * e, const GRJIT_Op * op) {
  *  4. the call, through `rax`; the caller pops (`add rsp, S`);
  *  5. the result is stored to `dst` before the status is looked at, so the state
  *     after the call sees it; with a status, a non-zero `rdx` is the exit through
- *     the state after the call;
+ *     the state after the call. A native that may leave before is first tested for
+ *     GRJIT_NATIVE_BEFORE, and that exit, through the state before the call, is
+ *     taken before the result is stored (its slot may be one of the operands');
  *  6. nothing is assumed preserved: the context, every operand and every live value
  *     is read from the frame again, and every caller-saved register is clobbered.
  *
@@ -1002,7 +1004,31 @@ static void emit_native_call(GRJIT_Emit * e, const GRJIT_Op * op) {
 #endif
   }
 
-  /* 5. The result before the status; a non-zero status leaves. */
+  /* 5. A leave before the call, tested before the result is stored: the result's slot
+   * may be one an operand of the state before the call held. */
+  if ((d->flags & GRJIT_NATIVE_MAY_LEAVE_BEFORE) != 0) {
+    GRJIT_Label before = grjit_asm_label(a);
+    GRJIT_Pending p;
+    memset(&p, 0, sizeof p);
+    p.kind = GRJIT_PENDING_NATIVE_BEFORE;
+    p.entry = before;
+    p.op = op;
+    p.live_index = live + 1; /* the exit before the call's: the same state */
+    grjit_emit_add_pending(&e->c, &p);
+    const GRJIT_Reg second = e->abi->internal->c_ret2;
+    if (!hidden) {
+      grjit_asm_mov32_rr(a, second, second);
+    }
+    /* The status is zero-extended, so bit 31 is set exactly when it is above 0x7fffffff. */
+#if defined(GRJIT_TEST_PLANT_BUG) && GRJIT_TEST_PLANT_BUG == 110
+    /* Planted defect 110 (tests only): the leave before the call is never taken, so the
+     * status leaves after it, with the result stored over the operands' state. */
+#else
+    grjit_asm_cmp_ri(a, second, INT32_C(0x7fffffff));
+    grjit_asm_jcc(a, GRJIT_COND_A, before);
+#endif
+  }
+  /* The result before the status; a non-zero status leaves. */
   if (op->dst != GRJIT_NO_VREG) {
     store_result(e, op->dst, GRJIT_RAX);
   }
@@ -2237,6 +2263,9 @@ static void emit_pending(GRJIT_Emit * e) {
         break;
       case GRJIT_PENDING_NATIVE_STATUS:
         grjit_emit_native_status_stub(e, p);
+        break;
+      case GRJIT_PENDING_NATIVE_BEFORE:
+        grjit_emit_native_before_stub(e, p);
         break;
     }
   }

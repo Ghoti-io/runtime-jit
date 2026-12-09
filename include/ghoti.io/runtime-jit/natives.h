@@ -77,6 +77,12 @@
  * a native returning a 32-bit status is free to leave as it likes, so it is never read,
  * and a status can neither be mistaken for zero nor alias another by a wide value. The
  * cause is `::GRJIT_CAUSE_NATIVE | status`, with nothing lost.
+ *
+ * **Leaving before the call.** The one exception: a native whose descriptor sets
+ * ::GRJIT_NATIVE_MAY_LEAVE_BEFORE may answer a status carrying ::GRJIT_NATIVE_BEFORE, and
+ * compiled code then leaves with the frame state *before* the call and the result not stored
+ * (the bit is tested before the result is stored). The cause is still
+ * `::GRJIT_CAUSE_NATIVE | status`, the bit included.
  */
 
 #ifndef GHOTI_IO_GRJIT_NATIVES_H
@@ -117,6 +123,17 @@ typedef struct GRJIT_NativeResult {
  *  (`grcore_compiled_rebuild`'s `keep_frames`) and pops the rest without
  *  converting them (AD-27). */
 #define GRJIT_NATIVE_UNWIND UINT32_C(2)
+/** @brief Bit 31 of a status, from a native whose descriptor sets
+ *  ::GRJIT_NATIVE_MAY_LEAVE_BEFORE: leave compiled code with the frame state
+ *  *before* the call, as if it had not been made. The result is not stored; the
+ *  guest frame holds the call's operands as they were, and the engine's interpreter
+ *  makes the operation itself (the engine's native has left what that needs, a
+ *  request it started, where its interpreter will find it). The values that state
+ *  names are in the call's stack map, so a collection inside the native updates
+ *  them. The cause is `::GRJIT_CAUSE_NATIVE | status`, the bit included. From a
+ *  native without the flag the bit means nothing: the status is an ordinary one,
+ *  and compiled code leaves after the call. */
+#define GRJIT_NATIVE_BEFORE UINT32_C(0x80000000)
 
 /** @brief Bit 32. The `deopt` hook's `cause` for a native's status is
  *  `GRJIT_CAUSE_NATIVE | status`; a poll's cause is 32 bits, so the two never
@@ -130,6 +147,10 @@ typedef struct GRJIT_NativeResult {
  *  Informational to the library (every native call is a GC point); binding on the
  *  engine, whose native then opens a `REENTRY` record. */
 #define GRJIT_NATIVE_REENTERS UINT32_C(2)
+/** @brief ::GRJIT_NativeDesc::flags: the native may answer a status carrying
+ *  ::GRJIT_NATIVE_BEFORE, and compiled code then leaves with the frame state
+ *  *before* the call. Only with ::GRJIT_NATIVE_STATUS (refused otherwise). */
+#define GRJIT_NATIVE_MAY_LEAVE_BEFORE UINT32_C(4)
 
 /** @brief ::GRJIT_NativeDesc::result: the native has no result. Its value is 3, as it
  *  was when it was ::GRJIT_TYPE_COUNT; the type added after it (::GRJIT_TYPE_I32) did
@@ -150,7 +171,8 @@ typedef struct GRJIT_NativeDesc {
   size_t param_count;          ///< From zero to `GRJIT_Limits::max_native_arguments`.
   GRJIT_Type result;           ///< ::GRJIT_TYPE_I64, ::GRJIT_TYPE_REF,
                                ///< ::GRJIT_TYPE_PTR or ::GRJIT_NATIVE_NO_RESULT.
-  uint32_t flags;              ///< ::GRJIT_NATIVE_STATUS, ::GRJIT_NATIVE_REENTERS.
+  uint32_t flags;              ///< ::GRJIT_NATIVE_STATUS, ::GRJIT_NATIVE_REENTERS,
+                               ///< ::GRJIT_NATIVE_MAY_LEAVE_BEFORE.
   uint32_t stack_bytes;        ///< The most native stack the native itself uses
                                ///< before it calls anything that checks (its return
                                ///< address, its frame, what it calls that does not

@@ -193,6 +193,26 @@ void grjit_a64_emit_native_status_stub(GRJIT_A64Emit * e, const GRJIT_Pending * 
   grjit_a64_b(a, e->ret_deopted);
 }
 
+/* The exit a status carrying GRJIT_NATIVE_BEFORE takes, from a native that may leave before
+ * (natives.h): the state before the call (`op->state`), the result not stored, the cause the
+ * native bit and the 32-bit status (w1, zero-extended at the test), kept in `out` across the
+ * hook. Its liveness is the exit before the call's. */
+void grjit_a64_emit_native_before_stub(GRJIT_A64Emit * e, const GRJIT_Pending * p) {
+  A64 * a = &e->as;
+  const GRJIT_FrameState * state = &e->c.f->states[p->op->state];
+  grjit_a64_bind(a, p->entry);
+  GRJIT_Label ret = grjit_a64_label(a);
+  grjit_a64_mov_ri(a, GRJIT_A64_X16, GRJIT_CAUSE_NATIVE);
+  grjit_a64_alu(a, GRJIT_A64_ORR, GRJIT_A64_X1, GRJIT_A64_X1, GRJIT_A64_X16);
+  grjit_a64_store(a, GRJIT_A64_MEM_X64, GRJIT_A64_X1, GRJIT_A64_FP, GRJIT_SLOT_OUT);
+  call_deopt_hook(e, ret);
+  grjit_a64_bind(a, ret);
+  grjit_emit_add_site(&e->c, (uint32_t)grjit_a64_size(a), GRCORE_SITE_GUARD,
+      state->identity, p->live_index, p->op->state);
+  grjit_a64_load(a, GRJIT_A64_MEM_X64, GRJIT_A64_X0, GRJIT_A64_FP, GRJIT_SLOT_OUT);
+  grjit_a64_b(a, e->ret_deopted);
+}
+
 void grjit_a64_emit_overflow_stub(GRJIT_A64Emit * e) {
   A64 * a = &e->as;
   grjit_a64_bind(a, e->overflow);

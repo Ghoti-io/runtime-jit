@@ -914,16 +914,17 @@ PLANT_DEFECTS := 1:testDifferential 2:testReadback 3:testReadback \
 	99:testDifferential:Differential.GeneratedFloatProgramsRunTheSameWhenArm64CodeIsSimulatedAndEvaluatedWithNansEqual \
 	100:testDifferential:Differential.GeneratedFloatProgramsRunTheSameWhenArm64CodeIsSimulatedAndEvaluatedWithNansEqual \
 	101:bench/bench:smoke 102:bench/bench:smoke 103:bench/bench:smoke 104:bench/bench:smoke 105:bench/bench:smoke \
-	106:bench/bench:smoke 107:bench/bench:smoke 108:bench/bench:smoke 109:bench/bench:smoke
+	106:bench/bench:smoke 107:bench/bench:smoke 108:bench/bench:smoke 109:bench/bench:smoke \
+	110:testNatives:Natives.ANativeThatLeavesBeforeTheCallRebuildsTheStateBeforeItWithMovedReferencesUpdatedAndTheResultUnstored
 
-# Defects 1, 8 to 19, 39 to 43, 45 to 68, and 88 to 91 mutate x86-64 shifts,
+# Defects 1, 8 to 19, 39 to 43, 45 to 68, 88 to 91 and 110 mutate x86-64 shifts,
 # the SysV call protocol, integer/float instructions, x86 CPU features, or
 # Win64-only code. They cannot affect native arm64 code; arm64 call plants run
 # in jit-arm64.sh and arm64 arithmetic plants are also exercised natively.
 ifeq ($(shell uname -m),aarch64)
 PLANT_DEFECTS := $(filter-out 1:% 8:% 9:% 10:% 11:% 12:% 13:% 14:% 15:% 16:% 17:% 18:% 19:% \
 	39:% 40:% 41:% 42:% 43:% 45:% 46:% 47:% 48:% 49:% 50:% 51:% 52:% 53:% 54:% 55:% \
-	56:% 57:% 58:% 59:% 60:% 61:% 62:% 63:% 64:% 65:% 66:% 67:% 68:% 88:% 89:% 90:% 91:%,$(PLANT_DEFECTS))
+	56:% 57:% 58:% 59:% 60:% 61:% 62:% 63:% 64:% 65:% 66:% 67:% 68:% 88:% 89:% 90:% 91:% 110:%,$(PLANT_DEFECTS))
 endif
 
 # The controls the script runs are built by this make, as prerequisites, and

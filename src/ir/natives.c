@@ -65,7 +65,8 @@ GRJIT_Result grjit_native_table_add(
     GRJIT_NativeTable * table, const GRJIT_NativeDesc * desc, uint32_t * out_id) {
   if (table == NULL || desc == NULL || desc->address == 0 ||
       (desc->param_count != 0 && desc->params == NULL) ||
-      (desc->flags & ~(GRJIT_NATIVE_STATUS | GRJIT_NATIVE_REENTERS)) != 0 ||
+      (desc->flags & ~(GRJIT_NATIVE_STATUS | GRJIT_NATIVE_REENTERS | GRJIT_NATIVE_MAY_LEAVE_BEFORE)) != 0 ||
+      ((desc->flags & GRJIT_NATIVE_MAY_LEAVE_BEFORE) != 0 && (desc->flags & GRJIT_NATIVE_STATUS) == 0) ||
       (!value_type_ok(desc->result) && desc->result != GRJIT_NATIVE_NO_RESULT)) {
     return GRJIT_ERR_INVALID;
   }

@@ -137,6 +137,7 @@ void grjit_a64_emit_call_slow_stub(GRJIT_A64Emit * e, const GRJIT_Pending * p);
 void grjit_a64_emit_call_exit_stub(GRJIT_A64Emit * e, const GRJIT_Pending * p);
 void grjit_a64_emit_native_exit_stub(GRJIT_A64Emit * e, const GRJIT_Pending * p);
 void grjit_a64_emit_native_status_stub(GRJIT_A64Emit * e, const GRJIT_Pending * p);
+void grjit_a64_emit_native_before_stub(GRJIT_A64Emit * e, const GRJIT_Pending * p);
 void grjit_a64_emit_overflow_stub(GRJIT_A64Emit * e);
 void grjit_a64_emit_ret_deopted(GRJIT_A64Emit * e);
 void grjit_a64_emit_ret_status(GRJIT_A64Emit * e);

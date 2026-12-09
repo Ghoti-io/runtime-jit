@@ -165,6 +165,7 @@ void grjit_emit_overflow_stub(GRJIT_Emit * e);
  *  in `rdx` on entry). */
 void grjit_emit_native_exit_stub(GRJIT_Emit * e, const GRJIT_Pending * p);
 void grjit_emit_native_status_stub(GRJIT_Emit * e, const GRJIT_Pending * p);
+void grjit_emit_native_before_stub(GRJIT_Emit * e, const GRJIT_Pending * p);
 void grjit_emit_ret_deopted(GRJIT_Emit * e);
 /** The other two returns: FAILED, and a callee's non-zero status passed on. */
 void grjit_emit_ret_status(GRJIT_Emit * e);

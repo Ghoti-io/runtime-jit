@@ -839,7 +839,27 @@ static void emit_native_call(GRJIT_A64Emit * e, const GRJIT_Op * op) {
 #endif
   }
 
-  /* 5. The result before the status; a non-zero status leaves. */
+  /* 5. A leave before the call, tested before the result is stored: the result's slot may be
+   * one an operand of the state before the call held. Bit 31 of w1 is the sign of a 32-bit
+   * compare with zero. */
+  if ((d->flags & GRJIT_NATIVE_MAY_LEAVE_BEFORE) != 0) {
+    GRJIT_Label before = grjit_a64_label(a);
+    GRJIT_Pending p;
+    memset(&p, 0, sizeof p);
+    p.kind = GRJIT_PENDING_NATIVE_BEFORE;
+    p.entry = before;
+    p.op = op;
+    p.live_index = live + 1; /* the exit before the call's: the same state */
+    grjit_emit_add_pending(&e->c, &p);
+    grjit_a64_mov32_rr(a, GRJIT_A64_X1, GRJIT_A64_X1);
+#if defined(GRJIT_TEST_PLANT_BUG) && GRJIT_TEST_PLANT_BUG == 111
+    /* Planted defect 111 (tests only): the leave before the call is never taken. */
+#else
+    grjit_a64_cmp32(a, GRJIT_A64_X1, GRJIT_A64_XZR);
+    grjit_a64_bcond(a, GRJIT_A64_MI, before);
+#endif
+  }
+  /* The result before the status; a non-zero status leaves. */
   if (op->dst != GRJIT_NO_VREG) {
     store_result(e, op->dst, GRJIT_A64_X0);
   }
@@ -1725,6 +1745,9 @@ static void emit_pending(GRJIT_A64Emit * e) {
         break;
       case GRJIT_PENDING_NATIVE_STATUS:
         grjit_a64_emit_native_status_stub(e, p);
+        break;
+      case GRJIT_PENDING_NATIVE_BEFORE:
+        grjit_a64_emit_native_before_stub(e, p);
         break;
     }
   }

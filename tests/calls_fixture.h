@@ -1665,6 +1665,14 @@ inline void Engine::interpret(Outcome & out) {
         }
         NativeOut r = call_native(in.native, args, n);
         S = grcore_stack_slots(stack, top); // a nested run may have grown the guest stack
+        if ((natives[static_cast<size_t>(in.native)].flags & GRJIT_NATIVE_MAY_LEAVE_BEFORE) != 0 &&
+            (r.status & GRJIT_NATIVE_BEFORE) != 0) {
+          // The call did not happen, for the guest frame: nothing is stored, and the
+          // instruction runs again (as an engine runs an instruction whose request it
+          // started), which is where compiled code's leave before the call lands too.
+          S[0] = pc;
+          break;
+        }
         if (in.d >= 0) {
           wr(S, fn, in.d, r.value);
         }

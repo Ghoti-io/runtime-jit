@@ -203,6 +203,30 @@ void grjit_emit_native_status_stub(GRJIT_Emit * e, const GRJIT_Pending * p) {
   grjit_asm_jmp(a, e->ret_deopted);
 }
 
+/* The exit a status carrying GRJIT_NATIVE_BEFORE takes, from a native whose descriptor
+ * may leave before (natives.h). The native ran, but as far as the guest frame is
+ * concerned the call was not made: the result was not stored, and the state is the
+ * one *before* the call (`op->state`), whose values are in the call's stack map and
+ * so were updated by any collection the native made. The cause is the native bit
+ * and the 32-bit status, kept in the `out` slot across the hook as the status
+ * exit's is. Its liveness is the exit before the call's (the same state). */
+void grjit_emit_native_before_stub(GRJIT_Emit * e, const GRJIT_Pending * p) {
+  GRJIT_Asm * a = &e->as;
+  const GRJIT_FrameState * state = &e->c.f->states[p->op->state];
+  grjit_asm_bind(a, p->entry);
+  GRJIT_Label ret = grjit_asm_label(a);
+  grjit_asm_mov32_rr(a, C_ARG(e, 1), e->abi->internal->c_ret2);
+  grjit_asm_mov_ri(a, GRJIT_RAX, GRJIT_CAUSE_NATIVE);
+  grjit_asm_alu_rr(a, GRJIT_ALU_OR, C_ARG(e, 1), GRJIT_RAX);
+  grjit_asm_store64(a, GRJIT_RBP, GRJIT_SLOT_OUT, C_ARG(e, 1));
+  call_deopt_hook(e, ret);
+  grjit_asm_bind(a, ret);
+  grjit_emit_add_site(&e->c, (uint32_t)grjit_asm_size(a), GRCORE_SITE_GUARD,
+      state->identity, p->live_index, p->op->state);
+  grjit_asm_load64(a, GRJIT_RAX, GRJIT_RBP, GRJIT_SLOT_OUT);
+  grjit_asm_jmp(a, e->ret_deopted);
+}
+
 void grjit_emit_overflow_stub(GRJIT_Emit * e) {
   GRJIT_Asm * a = &e->as;
   grjit_asm_bind(a, e->overflow);

@@ -1509,6 +1509,122 @@ TEST(Natives, TheResultIsInPlaceBeforeTheStatusIsLookedAtSoTheInterpreterContinu
 
 namespace {
 
+/* A native that may leave before the call: the first time it is called it starts its work,
+ * collects (every object moves) and answers GRJIT_NATIVE_BEFORE | 5, which an engine's
+ * interpreter takes as "run this instruction again"; the second time it finds its work
+ * started and finishes it, answering zero. Both tiers therefore call it twice. */
+bool g_req_started = false;
+
+GRJIT_NativeResult n_request(void * ctx, uint64_t v, uint64_t keep) {
+  check_ctx(ctx);
+  Engine & en = E();
+  en.trace.push_back(static_cast<int64_t>(v));
+  const int64_t kept = en.heap.read(keep);
+  en.collect();
+  if (!g_req_started) {
+    g_req_started = true;
+    return {UINT64_C(0xdeadbeef), GRJIT_NATIVE_BEFORE | 5u, 0};
+  }
+  g_req_started = false;
+  return {v + static_cast<uint64_t>(kept), GRJIT_NATIVE_OK, 0};
+}
+
+} // namespace
+
+TEST(Natives, ANativeThatLeavesBeforeTheCallRebuildsTheStateBeforeItWithMovedReferencesUpdatedAndTheResultUnstored) {
+  for (bool flagged : {true, false}) {
+    SCOPED_TRACE(flagged);
+    Engine e;
+    e.torture = true;
+    e.interpreter_never_moves = true;
+    Nat n = register_natives(e);
+    (void)n;
+    const uint32_t flags = GRJIT_NATIVE_STATUS | (flagged ? GRJIT_NATIVE_MAY_LEAVE_BEFORE : 0u);
+    int req = e.add_native(reinterpret_cast<const void *>(n_request), {GRJIT_TYPE_I64, GRJIT_TYPE_REF},
+        GRJIT_TYPE_I64, flags, 4096, "request");
+    // f(a): keep = new(100); dp = keep + 8; t = a + 1 (dies at the call); r = request(t, keep);
+    // return r + *keep + *dp + a. top(a) = f(a) + 1, so the leave rebuilds two frames.
+    int f = e.reserve(), top = e.reserve();
+    {
+      P p("f", {GRJIT_TYPE_I64});
+      int keep = p.local(GRJIT_TYPE_REF), dp = p.local(GRJIT_TYPE_PTR), one = p.local(), t = p.local(),
+          r = p.local(), x = p.local(), y = p.local();
+      p.nw(keep, 100);
+      p.derive(dp, keep, 8);
+      p.cnst(one, 1);
+      p.bin(K::ADD, t, 0, one);
+      p.native(r, req, {t, keep});
+      p.get(x, keep);
+      p.load(y, dp);
+      p.bin(K::ADD, r, r, x);
+      p.bin(K::ADD, r, r, y);
+      p.bin(K::ADD, r, r, 0);
+      p.ret(r);
+      e.set(f, p.done());
+    }
+    {
+      P p("top", {GRJIT_TYPE_I64});
+      int r = p.local(), one = p.local();
+      p.call(r, f, {0});
+      p.cnst(one, 1);
+      p.bin(K::ADD, r, r, one);
+      p.ret(r);
+      e.set(top, p.done());
+    }
+    // Each tier starts with no work started (without the flag the interpreted run leaves it
+    // started, having taken the first answer as the call's).
+    Pair r;
+    {
+      e.trace.clear();
+      const bool torture = e.torture, moving = e.heap.moving;
+      e.torture = false;
+      e.heap.moving = false;
+      g_req_started = false;
+      r.i = e.run_interpreted(top, {20});
+      r.ti = e.trace;
+      e.torture = torture;
+      e.heap.moving = moving;
+      e.trace.clear();
+      g_req_started = false;
+      r.c = e.run_compiled(top, {20});
+      r.tc = e.trace;
+    }
+    ASSERT_TRUE(r.i.finished);
+    ASSERT_TRUE(r.c.finished);
+    if (flagged) {
+      EXPECT_FALSE(g_req_started) << "the work was finished";
+      // t = 21: r = 121; + 100 + 100 + 20; + 1.
+      EXPECT_EQ(r.i.value, 342u);
+      EXPECT_EQ(r.c.value, r.i.value) << "the frame rebuilt before the call, and the call made again";
+      EXPECT_EQ(r.tc, r.ti);
+      EXPECT_EQ(r.tc, (std::vector<int64_t>{21, 21})) << "the native ran twice in each tier, with the same operand";
+      EXPECT_EQ(r.c.exit, uint32_t{GRJIT_EXIT_DEOPT});
+      EXPECT_EQ(e.st.deopts, 1);
+      EXPECT_EQ(e.st.last_cause, GRJIT_CAUSE_NATIVE | GRJIT_NATIVE_BEFORE | 5u)
+          << "the cause carries the native bit and the whole status, the bit included";
+      EXPECT_EQ(r.c.entry_cause, GRJIT_CAUSE_NATIVE | GRJIT_NATIVE_BEFORE | 5u);
+      EXPECT_EQ(e.st.deopt_frames, 2) << "both frames of the chain are rebuilt";
+      EXPECT_EQ(e.st.native_exits, 0) << "this is not the native-stack exit";
+    } else {
+      // Without the flag the bit is an ordinary status: compiled code leaves after the call
+      // with the result stored, and the fixture's interpreter goes on past it; both tiers
+      // then use the first answer.
+      EXPECT_EQ(r.c.value, r.i.value);
+      EXPECT_EQ(r.tc, r.ti);
+      EXPECT_EQ(r.tc, (std::vector<int64_t>{21}));
+      EXPECT_EQ(e.st.last_cause, GRJIT_CAUSE_NATIVE | GRJIT_NATIVE_BEFORE | 5u);
+      EXPECT_EQ(r.c.value, 0xdeadbeefu + 100u + 100u + 20u + 1u) << "the result was stored";
+      g_req_started = false;
+    }
+    EXPECT_EQ(e.heap.poisoned_reads, 0);
+    EXPECT_GT(e.heap.moved, 0);
+    EXPECT_EQ(e.st.pushes, e.st.pops);
+    EXPECT_EQ(r.c.frames_left, 0u);
+  }
+}
+
+namespace {
+
 /* A (catches) calls B calls C, which calls the unwinding native; each has `i64s` integer
  * locals besides its parameter, so that conversions say how many frames were rebuilt. */
 int add_unwind_chain(Engine & e, const Nat & n, int native, bool a_catches) {

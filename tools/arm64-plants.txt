@@ -1,5 +1,5 @@
 # The defects planted in the arm64 emitter, each caught by one test run alone under qemu-aarch64
-# (suite/tools/xarch/jit-arm64.sh in the workspace), in a tree of its own, with its control passing first.
+# (the suite repository's tools/xarch/jit-arm64.sh), in a tree of its own, with its control passing first.
 # check-planted.sh lists them by name and does not count them (nothing here can run arm64 code).
 #
 #   id | GRJIT_TEST_PLANT_BUG | test program | gtest filter (the test that catches it) | extra defines | what is planted
@@ -46,3 +46,4 @@
 98|98|testFloat_ir|FloatRun.EveryOperationGivesTheWorkedAnswerFromTheCodeAndFromTheEvaluator||the sign mask of an f32 copysign taken as the f64 one
 99|99|testFloat_ir|FloatRun.EveryOperationGivesTheWorkedAnswerFromTheCodeAndFromTheEvaluator||a demotion that does not convert
 100|100|testFloat_ir|FloatRun.EveryOperationGivesTheWorkedAnswerFromTheCodeAndFromTheEvaluator||a promotion that does not convert
+111|111|testNatives|Natives.ANativeThatLeavesBeforeTheCallRebuildsTheStateBeforeItWithMovedReferencesUpdatedAndTheResultUnstored||a native that may leave before the call never takes that leave

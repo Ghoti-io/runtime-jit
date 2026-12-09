@@ -1124,6 +1124,29 @@ status beyond non-zero**. A refused rebuild is the fatal `GRJIT_EXIT_REBUILD_FAI
 both exits, and the tests show it with nothing written and the native run once (after)
 or never (before).
 
+**Leaving before the call.** One status bit is the library's to read, and only for a native
+that asks for it. A native whose descriptor sets `GRJIT_NATIVE_MAY_LEAVE_BEFORE` (with
+`GRJIT_NATIVE_STATUS`; the table refuses it alone) may answer a status carrying
+`GRJIT_NATIVE_BEFORE` (bit 31), and compiled code then leaves in the **state before the call**,
+with the result not stored: for the guest frame the call was not made, and the engine's
+interpreter makes the operation itself. An engine needs this when a native starts work that
+only its interpreter can finish, by running the asking instruction again: a host callback that
+asks to call guest code, whose request the interpreter carries out and then re-runs the
+instruction to collect. The state after the call cannot describe that, because the
+interpreter would go on past an instruction that has not finished. Nothing in liveness is
+new: the call's site set already holds what either state names (the native-stack exit uses
+the state before the call), so a collection inside the native has updated every value the
+leave reads. What is new is the order: the bit is tested **before** the result is stored,
+because the result's slot may be one an operand of the state before the call occupied (an
+operand that dies at the call); the leave's own set is the exit before the call's. The cause is
+`GRJIT_CAUSE_NATIVE | status`, the bit included, so the engine's hook can tell the two leaves
+apart. A native without the flag that answers bit 31 has answered an ordinary status: the
+leave is after the call, as before (the existing status tests use bit 31 that way, and still
+pass). `Natives.ANativeThatLeavesBeforeTheCall...` runs a native that, under a moving
+collector, answers the bit on its first call and finishes on its second, under a two-deep
+compiled chain, with and without the flag; planted defect 110 (x86-64) and 111 (arm64, under
+qemu) drop the test, and the traces then differ, because compiled code ran the native once.
+
 **What the engine's hook does, played by the fixture.** For `UNWIND` it finds the nearest
 caller (not the frame that called the native, which is unwound too) whose function is a
 scope, rebuilds with `keep_frames` one past it, pops every frame above it and resumes it

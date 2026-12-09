@@ -159,6 +159,10 @@
 #      off, in the benchmark harness                       loop's answer against its reference and aborts)
 # 102 to 109  the same for the F64 division and comparison loops, the signed 64-bit divide and remainder, the
 #      unsigned 32-bit divide, the truncation, the four roundings and the three bit counts (one each)
+# 110  a native that may leave before the call never   -> testNatives (both tiers' answers and
+#      takes that leave: its status leaves after the      traces differ: compiled code ran the
+#      call, with the result stored                        native once, the interpreter twice)
+# 111  the same in the arm64 emitter                   -> tools/arm64-plants.txt
 #
 #  88  the SSE2 rounding sequence unreworked for      -> testWin64_numeric (the registers the
 #      Win64: it names the callee-saved xmm6 and xmm7      assembler encoded), testWin64 (objdump)
@@ -295,7 +299,7 @@ else
   printf 'check-planted: SKIPPED on this host: tools/win64-plants.txt is missing, so the Win64 catches (run by suite/tools/xwin/m1-controls.sh) are not listed\n'
 fi
 # What only a qemu CPU model can show, by name and not counted: tools/x86-cpu-plants.txt lists each (the defect, the test, the
-# model) and suite/tools/xarch/jit-x86-cpu.sh in the workspace runs them, one tree each, with the control passing first. The
+# model) and the suite repository's tools/xarch/jit-x86-cpu.sh runs them, one tree each, with the control passing first. The
 # native tables above catch the same defects, so each is seen to fail in two places.
 xlist="$(dirname "$0")/x86-cpu-plants.txt"
 if [ -f "$xlist" ]; then
