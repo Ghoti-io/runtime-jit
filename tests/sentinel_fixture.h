@@ -30,7 +30,7 @@ inline uint32_t sentinel_poll(void *, uint64_t, uint64_t) {
 }
 
 inline const GRCORE_Key kSentinelKey = GRCORE_KEY_INIT("sentinel", GRCORE_CARDINALITY_MANY, GRCORE_PHASE_NONE, nullptr,
-    nullptr, nullptr, nullptr, nullptr);
+    nullptr, nullptr, nullptr, nullptr, nullptr);
 
 /* (A null `clobber` leaves the call out, which gives the twin the evaluator can run: the evaluator calls a helper with
  * integer registers only, and the helper is the identity on its float, so the twin's answer is the one to expect.)

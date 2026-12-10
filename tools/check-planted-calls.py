@@ -88,6 +88,12 @@ if not prefix or not os.path.isdir(prefix):
     sys.exit('check-planted-calls: give --prefix=DIR (or set PREFIX): a prefix that holds '
              'runtime-core and runtime-jit\'s dependencies')
 prefix = os.path.abspath(prefix)
+# Parallelism of each scratch build. A sub-make given its own -j leaves the
+# caller's jobserver, so a `make -j2 test` would still compile eight at once;
+# PLANT_JOBS lowers it where memory is capped.
+JOBS = os.environ.get('PLANT_JOBS', '8')
+if not JOBS.isdigit() or int(JOBS) < 1:
+    sys.exit('check-planted-calls: PLANT_JOBS must be a positive integer, not %r' % JOBS)
 CORE_SRC = os.path.abspath(opts.get('core') or os.path.join(JIT_SRC, '..', 'runtime-core'))
 if not (ARM64 or WIN64) and not os.path.isdir(os.path.join(CORE_SRC, 'src')):
     sys.exit('check-planted-calls: runtime-core is not at %s; give --core=DIR' % CORE_SRC)
@@ -179,7 +185,7 @@ M = [
      "  for (size_t i = 0; i + 1 < site->live_count; i++) {\n    const GRCORE_CodeLocation * loc = &site->live[i];"),
     ("pairing lost: a compiled frame's guest frame is reported beside it", "core",
      "src/a/roots.c",
-     "      if (have_guest && can_pair && index == remaining - 1 &&\n          h.engine == cf.engine &&\n          h.guest_function == cf.site->guest_function) {",
+     "      if (have_guest && can_pair && index == remaining - 1 &&\n          h.kind == GRCORE_FRAME_GUEST && h.engine == cf.engine &&\n          h.guest_function == cf.site->guest_function) {",
      "      if (false) {"),
     ("walk start not taken from the cell: a walk finds no run", "core",
      "src/a/compiled.c",
@@ -390,7 +396,7 @@ M = [
     # Found missing by the review of story 6, each caught by `testNatives` or `testNative_ir` alone (an entry whose
     # `old` and `new` are lists is several edits to one file).
     ('review: exit-before stub of a status native uses the after-call state (and identity)', 'jit', 'src/x86_64/exit.c', '  const GRJIT_FrameState * state = &e->c.f->states[p->op->state];\n  grjit_asm_bind(a, p->entry);\n  GRJIT_Label ret = grjit_asm_label(a);\n  grjit_asm_mov_ri(a, C_ARG(e, 1), 0);\n  call_deopt_hook(e, ret);\n  grjit_asm_bind(a, ret);\n  grjit_emit_add_site(&e->c, (uint32_t)grjit_asm_size(a), GRCORE_SITE_GUARD,\n      state->identity, p->live_index, p->op->state);', '  const uint32_t xs = p->op->exit_state != GRJIT_NO_STATE ? p->op->exit_state : p->op->state;\n  const GRJIT_FrameState * state = &e->c.f->states[xs];\n  grjit_asm_bind(a, p->entry);\n  GRJIT_Label ret = grjit_asm_label(a);\n  grjit_asm_mov_ri(a, C_ARG(e, 1), 0);\n  call_deopt_hook(e, ret);\n  grjit_asm_bind(a, ret);\n  grjit_emit_add_site(&e->c, (uint32_t)grjit_asm_size(a), GRCORE_SITE_GUARD,\n      state->identity, p->live_index, xs);', ['testNatives']),
-    ('review: pre-call exit and status exit swap their site sets for a status native', 'jit', 'src/x86_64/emit.c', ['    p.live_index = live + 1;', '    p.live_index = live + 2;'], ['    p.live_index = status ? live + 2 : live + 1;', '    p.live_index = live + 1;'], ['testNatives']),
+    ('review: pre-call exit and status exit swap their site sets for a status native', 'jit', 'src/x86_64/emit.c', ['    p.kind = GRJIT_PENDING_NATIVE_EXIT;\n    p.entry = exit;\n    p.op = op;\n    p.live_index = live + 1;', '    p.live_index = live + 2;'], ['    p.kind = GRJIT_PENDING_NATIVE_EXIT;\n    p.entry = exit;\n    p.op = op;\n    p.live_index = status ? live + 2 : live + 1;', '    p.live_index = live + 1;'], ['testNatives']),
     ("review: status exit uses the call's site set", 'jit', 'src/x86_64/emit.c', '    p.live_index = live + 2;', '    p.live_index = live;', ['testNatives']),
     ('review: visit_uses ignores the state after a native call (definite assignment of its operands)', 'jit', 'src/ir/function.c', '    uint32_t which[2] = {op->state, op->exit_state};', '    uint32_t which[2] = {op->state, op->kind == GRJIT_OP_CALL_NATIVE ? GRJIT_NO_STATE : op->exit_state};', ['testNative_ir']),
     ("review: call's site set keeps the result when only the after state names it", 'jit', 'src/backend/liveness.c', '!(pass_state == 1 && st->slots[q].vreg == result)', 'true', ['testNatives']),
@@ -984,25 +990,25 @@ def build_and_run(core, jit, mutated_lib, timeout, extra_env=None, only=None):
     if mutated_lib == 'jit' and P_HOLDS_MUTATED_CORE:
         # The prefix still holds the core of the previous mutation: put the
         # unmutated one back, or this defect is judged against another's.
-        rc, out = sh('make -j8 install PREFIX=%s' % P, core)
+        rc, out = sh('make -j%s install PREFIX=%s' % (JOBS, P), core)
         if rc != 0:
             return 'BUILD FAILED', out[-300:]
         P_HOLDS_MUTATED_CORE = False
     if mutated_lib == 'core':
         P_HOLDS_MUTATED_CORE = True
-        rc, out = sh('make -j8 install PREFIX=%s' % P, core)
+        rc, out = sh('make -j%s install PREFIX=%s' % (JOBS, P), core)
         if rc != 0:
             return 'BUILD FAILED', out[-300:]
         core_selected = [item.partition(':') for item in (only or CORE_TESTS)]
         core_selected = [(t, sep, filt) for t, sep, filt in core_selected if t in CORE_TESTS]
         for t, _, _ in core_selected:
-            rc, out = sh('make -j8 build/linux/release/apps/%s PREFIX=%s' % (t, P), core)
+            rc, out = sh('make -j%s build/linux/release/apps/%s PREFIX=%s' % (JOBS, t, P), core)
             if rc != 0:
                 return 'BUILD FAILED', out[-300:]
     parsed = [item.partition(':') for item in (only or JIT_TESTS)]
     jit_selected = [(t, sep, filt) for t, sep, filt in parsed if t not in CORE_TESTS]
     for t, _, _ in jit_selected:
-        rc, out = sh('make -j8 build/linux/release/apps/%s PREFIX=%s' % (t, P), jit)
+        rc, out = sh('make -j%s build/linux/release/apps/%s PREFIX=%s' % (JOBS, t, P), jit)
         if rc != 0:
             return 'BUILD FAILED', out[-300:]
     # Every test program of both libraries that bears on the defect runs; the
@@ -1066,10 +1072,10 @@ def build_and_run_arm64(jit, timeout, extra_env, only):
     tests = only or JIT_TESTS_ARM64
     parsed = [item.partition(':') for item in tests]
     for t, _, _ in parsed:
-        rc, out = sh('make -j8 build/linux/release/apps/%s PREFIX=%s %s' % (t, P, CROSS_MAKE), jit)
+        rc, out = sh('make -j%s build/linux/release/apps/%s PREFIX=%s %s' % (JOBS, t, P, CROSS_MAKE), jit)
         if rc != 0:
             return 'BUILD FAILED', out[-300:]
-    rc, out = sh('make -j8 build/linux/release/apps/testPin PREFIX=%s %s' % (P, CROSS_MAKE), jit)
+    rc, out = sh('make -j%s build/linux/release/apps/testPin PREFIX=%s %s' % (JOBS, P, CROSS_MAKE), jit)
     if rc != 0:
         return 'BUILD FAILED', out[-300:]
     qemu = 'qemu-aarch64 -L %s -E LD_LIBRARY_PATH=%s:./build/linux/release/apps ' % (
@@ -1143,7 +1149,7 @@ core, jit = tree_pair()
 if ARM64 or WIN64:
     rc, out = 0, ''
 else:
-    rc, out = sh('make -j8 install PREFIX=%s' % P, core)
+    rc, out = sh('make -j%s install PREFIX=%s' % (JOBS, P), core)
 verdict, detail = ('BUILD FAILED', out[-300:]) if rc != 0 else build_and_run(core, jit, 'core', TIMEOUT)
 print('control (nothing planted): %s%s' % ('every test passes' if verdict == 'MISSED' else verdict,
       '' if verdict == 'MISSED' else ' ' + detail), flush=True)
