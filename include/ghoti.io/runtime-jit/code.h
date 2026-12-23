@@ -31,12 +31,12 @@
  * never both. x86-64 needs no instruction-cache maintenance after the flip.
  *
  * A ::GRJIT_Code is immutable once compiled and may be called from any thread
- * the engine allows (AD-22). It is single-owner: reference counting of
- * compiled code by the core (AD-13) and a code cache arrive with tier-up, not
- * here; the feature set the code was compiled for and the rule for reusing it
- * are here (::grjit_code_features, ::grjit_code_usable_with) for that cache to
- * use. Destroying a code object unmaps its pages, so destroying one that a
- * thread is still running is the caller's error.
+ * the engine allows (AD-22). It is single-owner: this library does not count
+ * references to compiled code and has no code cache. The feature set the code
+ * was compiled for and the rule for reusing it are here (::grjit_code_features,
+ * ::grjit_code_usable_with) for an engine that keeps code to use. Destroying a
+ * code object unmaps its pages, so destroying one that a thread is still
+ * running is the caller's error.
  *
  * **Callable code** (AD-28; `ir.h`) has this entry and also an *internal entry*
  * (::grjit_code_internal_entry), which other compiled functions call and which
@@ -217,8 +217,8 @@ GRJIT_API GRJIT_Features grjit_code_features(const GRJIT_Code * code);
  * Code recorded as needing nothing runs anywhere; code that needs LZCNT does
  * not run under a mask that disabled it, nor on a host without it. Equality of
  * the two sets is not required. **Nothing checks this at call time**: the entry
- * stays the raw entry, and whatever hands code out for reuse (a code cache,
- * which arrives with tier-up and does not exist yet) asks first.
+ * stays the raw entry, and whatever hands code out for reuse (an engine's code
+ * cache) asks first.
  *
  * @return false for NULL.
  */

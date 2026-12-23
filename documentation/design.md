@@ -278,9 +278,8 @@ thread (a compiler thread that hands a mapping to a running one) would need more
 thread must discard any instructions it already fetched (`isb`, or `membarrier(MEMBARRIER_CMD_PRIVATE_EXPEDITED_SYNC_CORE)`
 from the publisher, on Linux), and nothing here does it. That is not a limit of the library today (the
 context, and the code it runs, belong to one thread at a time) and is the first thing a background
-compiler would have to add. Real arm64 hardware has not been
-exercised by this library, and that line is the one thing that would fail
-there and not here.
+compiler would have to add. The library's suite has also been run on a
+Cortex-A72 board, whose caches are real, and passed.
 
 **How it is tested without a machine to run it on.** The assembler is C that
 emits bytes, and it is compiled and tested on every host: each instruction is
@@ -1370,8 +1369,9 @@ reads either as a wrong argument or a fault in the hook, and the words that woul
 offsets over again). The mutations of the arm64 emitter's sites, indices, kinds and large offsets are run on the host
 too, through what `grjit_emit_for` makes for arm64, since a defect in code only arm64 runs must not wait for qemu to
 be seen. `runtime-core`'s, `runtime-heap`'s (with `RELOCATE=yes` and its relocation gates) and
-`runtime-debug`'s suites run there too. **Not shown, and not claimed:** real arm64 hardware, the
-instruction cache (`qemu-user` translates lazily and does not model it), and the alignment fault.
+`runtime-debug`'s suites run there too. **Not shown by qemu:** the
+instruction cache (`qemu-user` translates lazily and does not model it) and the alignment fault. The suite has
+also been run on real arm64 hardware, a Cortex-A72 board, and passed.
 The "pause resumed on another thread" test runs under qemu without a sanitizer; its race-freedom claim
 is TSan's, on x86-64. No timing is taken under qemu: the benchmark runs `--smoke` there, every case once,
 each loop case checking its own sum inside the program and `jit-arm64.sh` reading the check word each prints
@@ -1747,9 +1747,8 @@ Counts at `wg-3.0` (x86-64 SysV, GCC 14.2; pinned in the test):
 | `i32.wast` | 364 | 10 | 374 | 85 (83 `assert_invalid`, 2 `assert_malformed`) | 0 |
 | `i64.wast` | 374 | 10 | 384 | 31 (29 `assert_invalid`, 2 `assert_malformed`) | 0 |
 
-On a host that does not run the code (with the suite fetched, as everywhere) the reader, the mapping into the IR and the verifier's
-rule still run (the assertions that need the code are excluded as "not run on this host"),
-which is what a real arm64 machine can do of it.
+On a host with no backend (with the suite fetched, as everywhere) the reader, the mapping into the IR and the verifier's
+rule still run (the assertions that need the code are excluded as "not run on this host").
 
 **Planted defects 38 to 42** (`check-planted`, each caught by the instrument named with its
 control passing): 38 the verifier does not require the guards (the negative tests and the
@@ -2156,9 +2155,8 @@ empty set and `x86_64-v1+sse4.1+popcnt+lzcnt+bmi1` for the full one, always in b
 `GRJIT_FEATURES_STAMP_MAX` bytes always suffice. `grjit_features_from_stamp` is its inverse and fails
 closed: an unknown name, a repeated one, one out of order, a wrong prefix or trailing junk is
 `GRJIT_ERR_INVALID`, so a stamp from a build with a feature this one lacks is refused and the code
-regenerated. On arm64 the prefix is `arm64-v8` and no feature name is accepted; a target that is neither x86-64 nor aarch64 uses `generic-v0`. **No code cache and no
-cache stamp exists today** (`code.h`: a cache arrives with tier-up; lang-tang's `jit.c` cache is
-in-process and unstamped): this story ships the feature component of the stamp and the reuse predicate,
+regenerated. On arm64 the prefix is `arm64-v8` and no feature name is accepted; a target that is neither x86-64 nor aarch64 uses `generic-v0`. **This library has no code cache, and
+nothing writes a cache stamp** (the engines keep compiled code in memory, unstamped): this story ships the feature component of the stamp and the reuse predicate,
 tested, and not the cache that consumes them.
 
 ### What is shown, and where
@@ -2225,8 +2223,8 @@ tested, and not the cache that consumes them.
   that has LZCNT losing it, rather than by one that has VMX gaining it.
 
 What is not here: feature arms on arm64 (it needs none: `clz`, `rbit`, `frint*` and `cnt` are baseline
-ARMv8-A, and its detected, effective and recorded sets are always empty), a code cache, and wiring the mask
-to lang-tang's context option. (Win64 was given the arms in story 5, below.)
+ARMv8-A, and its detected, effective and recorded sets are always empty), a code cache, and an option in
+lang-tang that sets the mask. (Win64 was given the arms in story 5, below.)
 
 ## The numeric operations on arm64 and Win64 (spec-runtime-float, story 5)
 
@@ -2364,7 +2362,7 @@ the shadow offset); 91 the Win64 flavour given no feature again; 92-100 arm64 ag
 helper's 32-bit result and a move not cut, a left rotation as a right one, the sign extensions in the wrong width, the
 f32 copysign mask, a demotion and a promotion that do not convert). 69-86, 92, 93 and 95-100 are caught on any host
 through the simulator (`make check-planted`); every one of 69-87 and 92-100 is caught by real arm64 code (`tools/arm64-plants.txt`: under qemu and on
-the arm64 board, one test alone, control first); 88-91 are caught on the laptop by the structural and byte tests and under wine
+the arm64 board, one test alone, control first); 88-91 are caught on the x86-64 host by the structural and byte tests and under wine
 (`tools/win64-plants.txt`), which also reruns the shared defects 38, 40-47, 50-55, 66 and 67 on the Win64 flavour (not
 39, whose `idiv` fault wine reports as an unhandled exception that kills the program, and not 48 and 49, which are in
 SysV assembly). A dropped guard is a different test on each ABI: on x86 it faults (`#DE`), so SysV turns the signal
@@ -2583,20 +2581,21 @@ The arms do not exist on arm64: the harness printed all fourteen pairs' rows as 
 
 ## What is not here
 
-- **Code shared between contexts** and a compiler thread. (Wiring it into
-  `lang-tang`, tier-up, a per-execution cache and reference counting by the core
-  are story 15's, and exist.)
+- **A compiler thread.** Handing new code to a thread that is already running needs a
+  step that nothing here does ("The arm64 backend", above).
+- **Deciding what to compile, and sharing the result.** A `GRJIT_Code` has one owner. The
+  engine picks the functions, keeps the code and decides who may use it: `lang-tang` keeps
+  it for one execution, and `lang-wasm` keeps it with the module, for all its instances.
 - **Rebuilding interpreter frames from compiled ones** is the engine's, and
   `lang-tang` does it with `runtime-core`'s `a/deopt.h` at every poll and on
   every guard exit; for a chain of compiled frames it is `grcore_compiled_rebuild`
   through the `deopt` hook (above). Walking native frames for roots is
   `runtime-core`'s walk (`a/compiled.h`), which a callable function feeds by
   storing its walk start before every call that can reach a GC point.
-- **Calls, tail calls and calls to natives on Win64**: story 7b of the calls spec (arm64
-  has them, below). (A native with a floating-point or variadic signature cannot be described: `natives.h` and
-  `GRJIT_NativeDesc` are unchanged by the float types, which a native's table refuses;
-  resumable natives, which are called only through an exit (AD-23), and the policy of
-  an opaque native under a pause are the engine's, story 9.)
+- **Natives with a floating-point or variadic signature.** `GRJIT_NativeDesc` cannot
+  describe one, and a native's table refuses the float types. Resumable natives, which are
+  called only through an exit (AD-23), and what an opaque native does under a pause are the
+  engine's.
 - **Windows arm64 and macOS.** No backend: `grjit_backend_available()` is false,
   `grjit_compile` returns `GRJIT_ERR_UNSUPPORTED`, and every test that needs
   compiled code is reported SKIPPED (`GRJIT_REQUIRE_BACKEND`), the encoders and
@@ -2609,21 +2608,19 @@ The arms do not exist on arm64: the harness printed all fourteen pairs' rows as 
   suite repository's `tools/xwin/m1-controls.sh` runs the Win64 planted defects against
   the built executables instead).
 - **Pointer authentication and BTI** (above): unsupported and untested.
-- **Real arm64 hardware.** The arm64 backend's code runs under `qemu-aarch64`
-  (every test of this library, including its calls, tail calls and natives, of
-  `runtime-core`, `runtime-heap` and `runtime-debug`, and `lang-tang`'s JIT arm) and
-  in a simulator, and nowhere else. Instruction-cache coherence, memory ordering, the
-  fault a misaligned `sp` takes on hardware (`qemu-user` does not model it: alignment is
-  asserted, recorded at every hook and native, and never expected as a fault) and a real
-  kernel's W^X are not exercised.
+- **arm64 hardware other than one board.** The arm64 backend's code has run in a
+  simulator, under `qemu-aarch64` and on a Cortex-A72 board, and on no other arm64 processor. Only the
+  board has a real instruction cache, real memory ordering and a real kernel's W^X. The
+  tests assert the alignment of `sp` at every hook and native and never expect the fault a
+  misaligned one takes.
 - An ahead-of-time C backend, a Wasm backend, JIT hardening, a
   register allocator, any pass, SSA, inlining, unboxing, SIMD, 8-bit values. (32-bit integers,
-  the integer divide and floating point on x86-64 SysV are here: above.)
-- **Callee-saved vector registers used by compiled code**: never, by design (below). A register allocator
+  the integer divide and floating point are here, on every backend: above.)
+- **Callee-saved vector registers used by compiled code**: never, by design (above). A register allocator
   would need the prologue and unwind information to save `xmm6`-`xmm15` or `d8`-`d15`, and nothing here
   keeps a value in a vector register between two operations.
 - **A code cache.** The feature set a piece of code needs is recorded with it and a stamp text and a
-  reuse predicate exist, but nothing consumes them: the cache arrives with tier-up (below).
+  reuse predicate exist, for an engine that keeps code to use. This library stores no code.
 - **An in-JIT pause.** A poll's non-zero answer ends the function; see above.
 - **The AD-21 prologue check as more than a hook.**
 - **A fuzzer**, for the reason above.
