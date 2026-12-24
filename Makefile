@@ -515,7 +515,16 @@ else
 	@printf 'check-symbols: skipped (Linux only)\n'
 endif
 
-test: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) $(BENCH_EXECUTABLES) $(TEST_GATES) ## Build and run the tests
+# The programs are a target beside the gates, not the recipe of `test`: make does not run the recipe of a target one of
+# whose prerequisites failed, with -k either, so one failing gate used to leave every test program unrun. With `make -k
+# test` the programs now run whatever a gate does, and `test` fails if either does. .WAIT keeps them after the gates under
+# -j; a make older than 4.4 takes it for the empty target it is here.
+.PHONY: run-tests .WAIT
+.WAIT:
+
+test: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) $(BENCH_EXECUTABLES) $(TEST_GATES) .WAIT run-tests ## Build and run the tests
+
+run-tests: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) $(BENCH_EXECUTABLES)
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 tools/run-gtest-matrix.py --mode ordinary -- $(TEST_EXECUTABLES)
 	@if [ -z "$(strip $(BENCH_EXECUTABLES))" ]; then \
 		printf 'test: no benchmark harness under bench/ (AD-26 requires one)\n' >&2; exit 1; \
